@@ -31,6 +31,35 @@ equivalent — avoid for new integrations unless a v4 equivalent doesn't exist.
 
 ---
 
+## 1a. Event Subscription Service (ESS) — Webhooks
+
+Source: `src/api-reference/common/{ess,event-pubsub}/getting-started.markdown`.
+
+Push-based alternative to polling. SAP Concur calls **your** public HTTPS
+endpoint when an event occurs, instead of you repeatedly calling Concur.
+
+| Aspect | Detail |
+|---|---|
+| Model | Topic-based pub/sub. Topics are streams of events for an entity, e.g. `Concur.expense.report`, `Concur.travel.request`, `Concur.user`. |
+| Event | A state change with an `EventType`, e.g. Report Created, Report Submitted, Report Status Change. |
+| Delivery | Outbound callout from SAP Concur to a client/partner-hosted public HTTPS endpoint. At-least-once delivery, retried on `5xx`/`401`/`403`/`429`; not retried on `2xx` (success) or other `4xx` (rejected as malformed). |
+| Retention | Events retried for up to 72 hours (event-pubsub doc) / at least 3 days (ess doc) from publish time, then dropped. Delivery attempts logged ~30 days. |
+| Endpoint requirements | Public HTTPS, CA-signed cert (no self-signed), reachable via DNS, should acknowledge in <3 seconds, recommend a queue behind the endpoint since Concur delivers via ~24 concurrent threads by default. |
+| Auth of *inbound* calls from Concur | Client x509 cert (fixed CN) and/or a digital signature in the `Concur-Signature` header, verifiable with Concur's published public key. |
+| Access control | Caller needs `events.topic.read` (ESS API-level scope) **plus** a resource-level scope matching the topic, e.g. `expense.report.read` for the `expense.report` topic. |
+| Subscribing | Not self-service via API — you must work with your SAP Concur technical/web-services contact (or partner enablement contact) to subscribe your endpoint to specific topic(s). |
+
+**Why it matters for this project**: every "poll and alert" idea in this
+doc (unassigned card charges, stuck exceptions, approval bottlenecks) could
+instead be event-driven — subscribe to report status-change events and react
+immediately, instead of running a scheduled fetch job. Trade-off: requires
+hosting a real public endpoint and a one-time enablement conversation with
+SAP Concur, versus a polling job that needs nothing but API credentials.
+Good candidate for a v2 of the alerting build once the polling MVP proves
+the concept.
+
+---
+
 ## 2. Expense APIs
 
 ### 2.1 Expense Reports v4 **[Current]** — `expensereports/v4`
